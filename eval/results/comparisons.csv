@@ -1,0 +1,17 @@
+dataset,a,b,ndcg_diff,ci_low,ci_high,distinguishable
+scifact,dense,bm25,0.0502,0.0118,0.0892,True
+scifact,hybrid,dense,-0.004,-0.0274,0.0181,False
+scifact,hybrid+rerank,hybrid,0.0058,-0.0197,0.0339,False
+scifact,Qwen3-Embedding-0.6B,bge-small-en-v1.5,-0.0046,-0.0283,0.0203,False
+scifact,sentence-64w,fixed-64w,0.0037,-0.0154,0.0219,False
+scifact,sentence-180w,sentence-64w,-0.0046,-0.0272,0.0178,False
+scifact,sentence-180w,fixed-180w,0.0004,-0.0098,0.0108,False
+scifact,qdrant,pgvector,0.0048,-0.0024,0.0132,False
+nfcorpus,dense,bm25,0.0335,0.011,0.0552,True
+nfcorpus,hybrid,dense,0.0161,0.0029,0.0296,True
+nfcorpus,hybrid+rerank,hybrid,0.0113,-0.0011,0.0232,False
+nfcorpus,Qwen3-Embedding-0.6B,bge-small-en-v1.5,0.0167,-0.0015,0.0351,False
+nfcorpus,sentence-64w,fixed-64w,-0.0052,-0.0143,0.0041,False
+nfcorpus,sentence-180w,sentence-64w,-0.0075,-0.0178,0.0028,False
+nfcorpus,sentence-180w,fixed-180w,-0.0052,-0.0116,0.0013,False
+nfcorpus,qdrant,pgvector,0.0075,0.0005,0.0152,True
