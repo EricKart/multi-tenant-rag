@@ -60,12 +60,33 @@ curl -X POST http://127.0.0.1:8080/api/orgs -H "X-Bootstrap-Token: TOKEN" -H "Co
   -d '{"slug":"acme","name":"Acme","admin_email":"admin@acme.test","admin_password":"CHOOSE-A-LONG-PASSWORD"}'
 ```
 
+### Run the app in a container instead
+
+```bash
+./deploy/init-secrets.sh
+docker compose --profile app up -d --build     # creates the tables, then starts the app on port 8080
+```
+
+- The models are read from `MODELS_DIR` (default `~/AI-Research/models`) and must already be there, in the folders named in `compose.yaml`. The container does not download them.
+- The chat model stays in Ollama on the host. Set `EIP_CONTAINER_LLM_URL` to use another address.
+- Set `EIP_PORT` if port 8080 is taken.
+- The container runs as a normal user with a read-only filesystem, and never receives the database owner's password.
+
+### Monitoring
+
+```bash
+docker compose --profile monitoring up -d
+```
+
+Grafana is at http://127.0.0.1:53000 (user `admin`, password `GRAFANA_PASSWORD` in `.env`) with a ready-made dashboard. Prometheus is at http://127.0.0.1:59090 with alerts for the app being down, server errors and slow answers. It watches the app on port 8080; change `deploy/prometheus.yml` if you use another port.
+
 ## Tests
 
 ```bash
 uv run pytest                        # 58 tests; real databases, stubbed LLM
 uv run python tests/mutation_check.py
-uv run python eval/smoke_live.py     # needs the server and a real model running
+uv run python eval/smoke_live.py          # needs the server and a real model running
+uv run python tests/browser_check.py      # same, and Google Chrome; uses the real page
 ```
 
 ## Retrieval results
@@ -85,10 +106,26 @@ Measured on two public BEIR datasets with human relevance labels, on a MacBook A
 - pgvector's default `hnsw.ef_search` of 40 missed about 6% of true neighbours on the shared index. At 200 it misses under 1%, so the app uses 200. The table above was measured before that change.
 - None of the 144,730 results checked crossed tenants.
 
+## Answer quality
+
+Measured with `eval/qa_bench.py` on 175 questions from SQuAD v2, using Qwen3.5-4B on the same laptop.
+
+| Check | Result |
+|---|---|
+| Correct answer, when the documents contain it (100 questions) | 88% |
+| Right passage found | 99% |
+| Correct answers whose cited source contains the answer | 99% |
+| Declined to answer, when the documents do not contain it (50 trick questions) | 60% |
+| Another tenant's text retrieved (25 attempts) | 0 |
+| Time per answer | 3.9 s median, 7.8 s p95 |
+
+- **The main weakness is the 60%.** The trick questions are written to look answerable, and the model answered 20 of the 50. Some of those are labelling errors in the dataset or refusals in other words, but some are real mistakes.
+- The 88% is a strict text match, so some correct paraphrases count as wrong.
+- These are small samples from Wikipedia text. Test on your own documents before relying on the answers.
+
 ## Limitations
 
-- Answer quality has only been checked with the seven cases in `eval/smoke_live.py`. `eval/qa_bench.py` is written but has not been run.
-- The web interface builds and is served, but has not been tested in a browser.
-- The Prometheus and Grafana setup has not been run, and there is no container image for the API.
+- It has only been run on one laptop. It has not been deployed to a server or load tested, and there is no HTTPS or backup setup.
+- Alerts show in Prometheus but are not sent anywhere.
 - No OCR, so scanned PDFs are rejected. No password reset, single sign-on or token revocation list.
 - Retrieved text is treated as data and the model has no tools, which limits prompt injection but does not prevent a malicious document from distorting an answer.
