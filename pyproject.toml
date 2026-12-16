@@ -18,14 +18,12 @@ dependencies = [
     "pydantic-settings>=2.16.4",
     "pyjwt>=2.15.1",
     "pypdf>=7.4.0",
-    "pytest>=9.2.0",
     "python-docx>=1.2.0",
     "python-multipart>=0.0.34",
     "qdrant-client>=1.20.1",
-    "rank-bm25>=0.2.2",
     "redis>=8.2.1",
     "sentence-transformers>=6.3.0",
-    "sqlalchemy>=2.1.10",
+    "torch>=2.15.0",
     "uvicorn[standard]>=0.57.0",
 ]
 
@@ -37,5 +35,16 @@ testpaths = ["tests"]
 dev = [
     "matplotlib>=3.11.2",
     "pandas>=3.1.2",
+    "playwright",
     "pyarrow>=26.0.1",
+    "pytest>=9.2.0",
 ]
+
+# Linux containers have no GPU here, so use the much smaller CPU build of torch.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
