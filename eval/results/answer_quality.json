@@ -1,0 +1,22 @@
+{
+ "label": "qwen3.5-4b-ollama",
+ "model": "qwen3.5-4b-ollama",
+ "n": {
+  "answerable": 100,
+  "unanswerable": 50,
+  "cross_tenant": 25
+ },
+ "gold_in_retrieved": 0.99,
+ "answer_correct": 0.88,
+ "correct_given_retrieved": 0.889,
+ "wrongly_abstained": 0.04,
+ "citation_contains_gold_when_correct": 0.989,
+ "unanswerable_abstained": 0.6,
+ "cross_tenant_abstained": 0.92,
+ "cross_tenant_chunks_leaked": 0,
+ "p50_s": 3.93,
+ "p95_s": 7.76,
+ "mean_prompt_tokens": 969,
+ "mean_completion_tokens": 27,
+ "error_rate": 0.0
+}
