@@ -27,12 +27,18 @@ services:
   prometheus:
     image: prom/prometheus:v3.17.0
     profiles: [monitoring]
-    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./deploy/alerts.yml:/etc/prometheus/alerts.yml:ro"]
     ports: ["127.0.0.1:59090:9090"]
   grafana:
     image: grafana/grafana:13.4.0
     profiles: [monitoring]
-    volumes: ["./deploy/grafana-datasource.yml:/etc/grafana/provisioning/datasources/ds.yml:ro"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?run deploy/init-secrets.sh}
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./deploy/grafana-datasource.yml:/etc/grafana/provisioning/datasources/ds.yml:ro
+      - ./deploy/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/d.yml:ro
+      - ./deploy/dashboard.json:/var/lib/grafana/dashboards/rag.json:ro
     ports: ["127.0.0.1:53000:3000"]
 volumes:
   pg:

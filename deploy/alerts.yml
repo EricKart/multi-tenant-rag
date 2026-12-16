@@ -1,0 +1,12 @@
+groups:
+  - name: rag
+    rules:
+      - alert: AppDown
+        expr: up{job="rag-api"} == 0
+        for: 1m
+      - alert: ServerErrors
+        expr: sum(rate(eip_request_seconds_count{status=~"5.."}[5m])) / sum(rate(eip_request_seconds_count[5m])) > 0.05
+        for: 5m
+      - alert: SlowAnswers
+        expr: histogram_quantile(0.95, sum by (le) (rate(eip_request_seconds_bucket{route="/api/ask"}[10m]))) > 20
+        for: 10m
