@@ -24,6 +24,44 @@ services:
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?}
     ports: ["127.0.0.1:56333:6333"]
     volumes: ["qdrant:/qdrant/storage"]
+  # The app itself. Models run on CPU in here; the chat model stays in Ollama on the host, which can use the Apple GPU.
+  migrate:
+    build: .
+    image: multi-tenant-rag:local
+    profiles: [app]
+    command: ["python", "-m", "app.db"]
+    environment: &app-env
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+      EIP_OWNER_DSN: postgresql://eip_owner:${POSTGRES_PASSWORD}@postgres:5432/eip
+      EIP_APP_DSN: postgresql://eip_app:${APP_DB_PASSWORD}@postgres:5432/eip
+      EIP_REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      EIP_QDRANT_URL: http://qdrant:6333
+      EIP_QDRANT_API_KEY: ${QDRANT_API_KEY}
+      EIP_JWT_SECRET: ${EIP_JWT_SECRET:?}
+      EIP_BOOTSTRAP_TOKEN: ${EIP_BOOTSTRAP_TOKEN:?}
+      EIP_LLM_BASE_URL: ${EIP_CONTAINER_LLM_URL:-http://host.docker.internal:11434}
+      EIP_LLM_MODEL: ${EIP_LLM_MODEL:-qwen3.5-4b-q4}
+      EIP_EMBEDDING_MODEL: /models/embedding-models/BAAI--bge-small-en-v1.5
+      EIP_RERANKER_MODEL: /models/rerankers/cross-encoder--ms-marco-MiniLM-L6-v2
+    depends_on:
+      postgres: {condition: service_healthy}
+  api:
+    image: multi-tenant-rag:local
+    profiles: [app]
+    environment:
+      <<: *app-env
+      EIP_OWNER_DSN: unused        # the running app never receives the owner password
+    volumes: ["${MODELS_DIR:-~/AI-Research/models}:/models:ro"]
+    ports: ["127.0.0.1:${EIP_PORT:-8080}:8080"]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_started}
+      qdrant: {condition: service_started}
   prometheus:
     image: prom/prometheus:v3.17.0
     profiles: [monitoring]
