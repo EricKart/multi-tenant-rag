@@ -2,6 +2,7 @@
 
 Run: uv run python eval/smoke_live.py
 """
+import os
 import secrets
 import sys
 
@@ -10,7 +11,7 @@ import psycopg
 from dotenv import dotenv_values
 
 env = dotenv_values(".env")
-api = httpx.Client(base_url="http://127.0.0.1:8080/api", timeout=200)
+api = httpx.Client(base_url=os.environ.get("EIP_URL", "http://127.0.0.1:8080") + "/api", timeout=200)
 slugs, failed = [], 0
 
 

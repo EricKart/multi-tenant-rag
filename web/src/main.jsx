@@ -36,7 +36,7 @@ function Ask() {
     <label>Question<textarea name="question" rows="3" required maxLength="2000" /></label>
     <div className="row"><label>Method<select name="kind"><option value="/ask">Direct answer</option><option value="/research">Multi-step research</option></select></label><button className="main" disabled={busy}>{busy ? 'Answering…' : 'Ask'}</button></div>{error}</form>
     {turns.map((t, i) => <article className="answer" key={turns.length - i}><b>{t.q}</b>{'\n\n'}{t.answer}
-      {t.citations.map(c => <blockquote key={c.n}>[{c.n}] {c.title}{c.excerpt && <><br />{c.excerpt}…</>}</blockquote>)}
+      {t.citations.map(c => <blockquote key={c.n}>[{c.n}] {c.title}{c.excerpt && <><br />{c.excerpt}{c.excerpt.length >= 240 && '…'}</>}</blockquote>)}
       {t.grounded === false && <p className="mut">No source supports an answer, so treat this as unanswered.</p>}
       {t.latency_ms && <p className="mut">{(t.latency_ms / 1000).toFixed(1)} s, {t.tokens.prompt + t.tokens.completion} tokens</p>}</article>)}</>
 }
