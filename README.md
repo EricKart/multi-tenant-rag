@@ -1,6 +1,23 @@
-# Multi-tenant RAG platform
+# Multi-tenant RAG
 
-Several organisations share one document question-answering service, and none of them can see another's data. Users upload documents, ask questions and get answers that cite their sources. It runs on local models; no API key is needed.
+Document question answering for several organisations on one shared service, where no organisation can see another's data. Upload documents, ask a question, and get an answer that cites its source. It runs entirely on local models, with no API key.
+
+**Python 3.12 · FastAPI · Postgres + pgvector · LangGraph · Ollama · React · Docker**
+
+Northwind uploaded a leave policy, so its staff get an answer with the source:
+
+![Northwind asks how much vacation they can take and gets 24 days, with the leave policy quoted as the source](docs/answer.png)
+
+Contoso, on the same service, has not uploaded one. It asks the same question and gets nothing from Northwind's document:
+
+![Contoso asks the same question and is told it cannot be answered from the available documents](docs/other-tenant.png)
+
+## At a glance
+
+- **Isolation enforced by the database.** Postgres row-level security applies to the app's queries, so a forgotten filter in the code does not leak data. No cross-tenant result appeared in 144,730 checked.
+- **Tests that are tested.** 58 tests run against real databases, and a separate script breaks six security controls one at a time to confirm the tests notice.
+- **Measured, including the weak spots.** 88% correct when the answer is in the documents, but only 60% of trick questions are correctly declined. See [Results](#results).
+- **More than search.** Follow-up questions, multi-step research, summaries, fact extraction, document versions, sharing, roles and an audit log.
 
 This is a working prototype, not a production system. See [Limitations](#limitations).
 
@@ -38,36 +55,58 @@ flowchart LR
 - Every search result is read back through those policies, so a wrong result from Qdrant is dropped.
 - `tests/mutation_check.py` breaks six of these controls one at a time and confirms the test suite fails each time.
 
-## Run it
+## Quick start
 
-Needs Docker, [uv](https://docs.astral.sh/uv/), pnpm and [Ollama](https://ollama.com).
+Needs Docker, [uv](https://docs.astral.sh/uv/), [pnpm](https://pnpm.io) and [Ollama](https://ollama.com).
 
-1. Set the model locations. By default the embedding model (`BAAI/bge-small-en-v1.5`) and reranker (`cross-encoder/ms-marco-MiniLM-L6-v2`) are read from `~/AI-Research/models`. To download them from Hugging Face instead, set `EIP_EMBEDDING_MODEL` and `EIP_RERANKER_MODEL` to those names. Set `EIP_LLM_MODEL` to a chat model you have in Ollama.
-2. Start everything:
+**1. Get the code and a chat model**
 
 ```bash
-./deploy/init-secrets.sh                       # writes .env with random passwords
-docker compose up -d postgres redis qdrant
+git clone https://github.com/EricKart/multi-tenant-rag.git
+cd multi-tenant-rag
+ollama pull qwen3.5:4b
+```
+
+**2. Create the settings.** The first command writes `.env` with random passwords. The rest choose the models; the two search models download from Hugging Face on first use.
+
+```bash
+./deploy/init-secrets.sh
+cat >> .env <<'EOF'
+EIP_LLM_MODEL=qwen3.5:4b
+EIP_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5
+EIP_RERANKER_MODEL=cross-encoder/ms-marco-MiniLM-L6-v2
+EOF
+```
+
+**3. Start it**
+
+```bash
+docker compose up -d --wait postgres redis qdrant
 uv sync && uv run python -m app.db             # creates the tables
 (cd web && pnpm install && pnpm build)
 uv run uvicorn app.main:app --port 8080
 ```
 
-3. Create an organisation, using `EIP_BOOTSTRAP_TOKEN` from `.env`, then sign in at http://127.0.0.1:8080:
+**4. Create an organisation** from a second terminal in the same folder, then sign in at http://127.0.0.1:8080:
 
 ```bash
-curl -X POST http://127.0.0.1:8080/api/orgs -H "X-Bootstrap-Token: TOKEN" -H "Content-Type: application/json" \
+curl -X POST http://127.0.0.1:8080/api/orgs \
+  -H "X-Bootstrap-Token: $(sed -n 's/^EIP_BOOTSTRAP_TOKEN=//p' .env)" -H "Content-Type: application/json" \
   -d '{"slug":"acme","name":"Acme","admin_email":"admin@acme.test","admin_password":"CHOOSE-A-LONG-PASSWORD"}'
 ```
 
-### Run the app in a container instead
+The API documentation is at http://127.0.0.1:8080/docs.
+
+### Run the app in a container
+
+The container reads the two search models from a folder and does not download them:
 
 ```bash
-./deploy/init-secrets.sh
-docker compose --profile app up -d --build     # creates the tables, then starts the app on port 8080
+uvx hf download BAAI/bge-small-en-v1.5 --local-dir ~/rag-models/embedding-models/BAAI--bge-small-en-v1.5
+uvx hf download cross-encoder/ms-marco-MiniLM-L6-v2 --local-dir ~/rag-models/rerankers/cross-encoder--ms-marco-MiniLM-L6-v2
+MODELS_DIR=~/rag-models docker compose --profile app up -d --build
 ```
 
-- The models are read from `MODELS_DIR` (default `~/AI-Research/models`) and must already be there, in the folders named in `compose.yaml`. The container does not download them.
 - The chat model stays in Ollama on the host. Set `EIP_CONTAINER_LLM_URL` to use another address.
 - Set `EIP_PORT` if port 8080 is taken.
 - The container runs as a normal user with a read-only filesystem, and never receives the database owner's password.
@@ -89,26 +128,13 @@ uv run python eval/smoke_live.py          # needs the server and a real model ru
 uv run python tests/browser_check.py      # same, and Google Chrome; uses the real page
 ```
 
-## Retrieval results
+## Results
 
-Measured on two public BEIR datasets with human relevance labels, on a MacBook Air M5 (24 GB). Scores are nDCG@10; higher is better. Full data is in `eval/results/`.
+Everything here was measured on a MacBook Air M5 with 24 GB of memory. The data is in `eval/results/`.
 
-| Method | SciFact | NFCorpus | p95 latency |
-|---|---|---|---|
-| BM25 (words) | 0.655 | 0.304 | 9-17 ms |
-| Dense (meaning) | 0.705 | 0.338 | 22-35 ms |
-| Hybrid | 0.701 | 0.354 | 41-45 ms |
-| Hybrid + reranking | 0.707 | 0.365 | 342-358 ms |
+### Answer quality
 
-- Dense beat BM25 on both datasets. Hybrid beat dense only on NFCorpus.
-- Reranking added about 200 ms, and its gain over hybrid was within the margin of error.
-- An embedding model about 10 times slower (Qwen3-Embedding-0.6B) was not distinguishably better.
-- pgvector's default `hnsw.ef_search` of 40 missed about 6% of true neighbours on the shared index. At 200 it misses under 1%, so the app uses 200. The table above was measured before that change.
-- None of the 144,730 results checked crossed tenants.
-
-## Answer quality
-
-Measured with `eval/qa_bench.py` on 175 questions from SQuAD v2, using Qwen3.5-4B on the same laptop.
+Measured with `eval/qa_bench.py` on 175 questions from SQuAD v2, using Qwen3.5-4B.
 
 | Check | Result |
 |---|---|
@@ -122,6 +148,23 @@ Measured with `eval/qa_bench.py` on 175 questions from SQuAD v2, using Qwen3.5-4
 - **The main weakness is the 60%.** The trick questions are written to look answerable, and the model answered 20 of the 50. Some of those are labelling errors in the dataset or refusals in other words, but some are real mistakes.
 - The 88% is a strict text match, so some correct paraphrases count as wrong.
 - These are small samples from Wikipedia text. Test on your own documents before relying on the answers.
+
+### Retrieval
+
+Measured on two public BEIR datasets with human relevance labels. Scores are nDCG@10; higher is better.
+
+| Method | SciFact | NFCorpus | p95 latency |
+|---|---|---|---|
+| BM25 (words) | 0.655 | 0.304 | 9-17 ms |
+| Dense (meaning) | 0.705 | 0.338 | 22-35 ms |
+| Hybrid | 0.701 | 0.354 | 41-45 ms |
+| Hybrid + reranking | 0.707 | 0.365 | 342-358 ms |
+
+- Dense beat BM25 on both datasets. Hybrid beat dense only on NFCorpus.
+- Reranking added about 200 ms, and its gain over hybrid was within the margin of error.
+- An embedding model about 10 times slower (Qwen3-Embedding-0.6B) was not distinguishably better.
+- pgvector's default `hnsw.ef_search` of 40 missed about 6% of true neighbours on the shared index. At 200 it misses under 1%, so the app uses 200. The table above was measured before that change.
+- None of the 144,730 results checked crossed tenants.
 
 ## Limitations
 
